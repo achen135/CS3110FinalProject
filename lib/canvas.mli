@@ -6,14 +6,10 @@
     screen. Stroke handling and clearing can be tested through {!Drawing}
     without opening a window.
 
-    Window layout: the drawing area occupies
-    ([scale] * [Drawing.width]) x ([scale] * [Drawing.height]) pixels at the
-    bottom-left. Each {!Drawing.point} is shown as a [scale] x [scale] block,
-    and mouse positions are divided by [scale] before being recorded, so the
-    window can be enlarged without changing drawing coordinates. A text strip
-    of {!text_height} pixels sits above it, showing a draining time bar when
-    a round is timed. Mouse positions in the text strip are clamped into the
-    drawing area. While {!get_drawing} or {!get_live_drawing} is running, the
+    The square drawing area fits the current window without changing drawing
+    coordinates. A text strip of {!text_height} pixels sits above it, showing
+    a draining time bar when a round is timed. Strokes start inside the square.
+    While {!get_drawing} or {!get_live_drawing} is running, the
     hovering mouse position is marked with a small ring.
 
     Controls while drawing:
@@ -23,8 +19,7 @@
     - [Esc] or [q]: quit *)
 
 val scale : int
-(** On-screen magnification of the drawing area (2 means a 560x560 area
-    for a 280x280 drawing). Change this to resize the window. *)
+(** Initial drawing area magnification (2 means a 560x560 area). *)
 
 val text_height : int
 (** Height in pixels of the text strip above the drawing area. *)
@@ -66,8 +61,11 @@ val show_screen :
     rest. The title itself is always bold. Meant for screens between rounds
     — a title screen, a round's word prompt, its result, or the final
     summary — where {!render}'s drawing-area/text-strip split isn't needed.
-    Does not wait for input; call {!Graphics.read_key} or similar
+    Does not wait for input; call {!read_screen_key} or similar
     afterward. *)
+
+val read_screen_key : unit -> char
+(** Read a key, redrawing the last card when the window size changes. *)
 
 val get_drawing : prompt:string -> Drawing.t option
 (** [get_drawing ~prompt] shows [prompt] and opens an empty canvas for the
