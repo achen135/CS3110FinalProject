@@ -6,7 +6,14 @@ let rec wait_for_enter () =
   | '\027' | 'q' | 'Q' -> false
   | _ -> wait_for_enter ()
 
-let rec play training ?(drawing = Drawing.empty) (state : Game.state) =
+let top_guess ~training drawing =
+  match Classifier.guess ~k:3 ~training drawing with
+  | best :: _ -> [ best ]
+  | [] -> []
+
+let guess_label = function (label, _) :: _ -> label | [] -> "(none)"
+
+let rec play training ?(guesses = []) (state : Game.state) =
   match state.phase with
   | Menu ->
       Canvas.show_screen ~title:"QuickSketch"
@@ -26,30 +33,29 @@ let rec play training ?(drawing = Drawing.empty) (state : Game.state) =
   | Drawing { word; time_left } -> (
       let allow_skip = state.config.allow_skip in
       let skip_control = if allow_skip then "  S skip" else "" in
+      let latest_guess = ref [] in
+      let on_second drawing =
+        latest_guess := top_guess ~training drawing;
+        Scoring.rank_of ~target:word !latest_guess = Some 0
+      in
       let prompt seconds =
         Printf.sprintf
-          "Draw: %s | %.0fs left\nEnter submit  C clear  U undo%s  Q quit" word
-          seconds skip_control
+          "Draw: %s | %.0fs left | Guess: %s\nC clear  U undo%s  Q quit" word
+          seconds (guess_label !latest_guess) skip_control
       in
       let result, remaining =
-        Canvas.get_timed_drawing ~prompt ~allow_skip ~time_limit:time_left
+        Canvas.get_live_drawing ~on_second ~prompt ~allow_skip ~time_limit:time_left
       in
       let state = Game.update state (Tick (time_left -. remaining)) in
       match result with
       | Canvas.Quit -> ()
       | Canvas.Skipped -> play training (Game.update state Skip)
-      | Canvas.Timed_out drawing -> play training ~drawing state
-      | Canvas.Submitted drawing ->
-          play training ~drawing (Game.update state Submit))
-  | Judging _ ->
-      let guesses = Classifier.guess ~k:3 ~training drawing in
-      play training (Game.update state (Guesses guesses))
+      | Canvas.Timed_out drawing ->
+          play training ~guesses:(top_guess ~training drawing) state
+      | Canvas.Submitted _ ->
+          play training (Game.update state (Guesses !latest_guess)))
+  | Judging _ -> play training (Game.update state (Guesses guesses))
   | Result { word; guesses; outcome; points; time_left } ->
-      let labels =
-        match guesses with
-        | [] -> "(none)"
-        | _ -> String.concat ", " (List.map fst guesses)
-      in
       let emphasis =
         match outcome with
         | Game.Hit _ -> Canvas.Good
@@ -60,7 +66,7 @@ let rec play training ?(drawing = Drawing.empty) (state : Game.state) =
         ~title:(Game.outcome_to_string outcome)
         ~emphasis
         [
-          (Printf.sprintf "Target: %s | Guesses: %s" word labels, false);
+          (Printf.sprintf "Target: %s | Guess: %s" word (guess_label guesses), false);
           ( Printf.sprintf "+%d pts | Score %d | %.1fs left" points state.score
               time_left,
             true );

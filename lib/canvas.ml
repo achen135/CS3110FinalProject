@@ -155,12 +155,13 @@ type drawing_result =
   | Skipped
   | Quit
 
-type drawing_event = Input of status | Deadline
+type drawing_event = Input of status | Deadline | Accepted
 
-let rec loop ~next ~allow_skip d down cursor =
-  let continue = loop ~next ~allow_skip in
-  match next () with
+let rec loop ~next ~allow_skip ~allow_submit d down cursor =
+  let continue = loop ~next ~allow_skip ~allow_submit in
+  match next d with
   | Deadline -> Timed_out (Drawing.end_stroke d)
+  | Accepted -> Submitted (Drawing.end_stroke d)
   | Input st when st.keypressed -> (
       match st.key with
       | 'c' | 'C' ->
@@ -170,7 +171,7 @@ let rec loop ~next ~allow_skip d down cursor =
           let d' = Drawing.undo_last_stroke d in
           render ?cursor d';
           continue d' st.button cursor
-      | '\r' | '\n' ->
+      | ('\r' | '\n') when allow_submit ->
           if Drawing.is_empty d then continue d down cursor
           else Submitted (Drawing.end_stroke d)
       | ('s' | 'S') when allow_skip -> Skipped
@@ -196,17 +197,19 @@ let rec loop ~next ~allow_skip d down cursor =
 let get_drawing ~prompt =
   show_text prompt;
   render Drawing.empty;
-  let next () =
+  let next _ =
     Input
       (wait_next_event [ Button_down; Button_up; Mouse_motion; Key_pressed ])
   in
   try
-    match loop ~next ~allow_skip:false Drawing.empty false None with
+    match
+      loop ~next ~allow_skip:false ~allow_submit:true Drawing.empty false None
+    with
     | Submitted drawing -> Some drawing
     | Timed_out _ | Skipped | Quit -> None
   with Graphic_failure _ -> None
 
-let get_timed_drawing ~prompt ~allow_skip ~time_limit =
+let run_timed_drawing ~on_second ~prompt ~allow_skip ~time_limit =
   if not (Float.is_finite time_limit && time_limit > 0.) then
     invalid_arg
       "Canvas.get_timed_drawing: time_limit must be finite and positive";
@@ -219,23 +222,39 @@ let get_timed_drawing ~prompt ~allow_skip ~time_limit =
       max 0. (min time_limit (deadline -. Unix.gettimeofday ()))
     in
     let time_left = ref time_limit in
-    let next () =
+    let last_second = ref 0. in
+    let next drawing =
       (* Wait at most one sampling interval so inactivity cannot pause the clock. *)
       Unix.sleepf (min 0.008 (remaining ()));
-      let st = wait_next_event [ Poll ] in
-      let st = if st.keypressed then { st with key = read_key () } else st in
       time_left := remaining ();
       if !time_left = 0. then Deadline
-      else
+      else (
         let seconds = ceil !time_left in
-        if seconds <> !shown then (
-          shown := seconds;
-          show_timed_text (prompt seconds) ~fraction:(seconds /. time_limit));
-        Input st
+        let elapsed = floor (time_limit -. !time_left) in
+        let guess_due = Option.is_some on_second && elapsed > !last_second in
+        if guess_due then last_second := elapsed;
+        let accepted =
+          match on_second with
+          | Some check when guess_due -> check drawing
+          | _ -> false
+        in
+        if accepted then Accepted
+        else (
+          if guess_due || seconds <> !shown then (
+            shown := seconds;
+            show_timed_text (prompt seconds) ~fraction:(seconds /. time_limit));
+          let st = wait_next_event [ Poll ] in
+          Input (if st.keypressed then { st with key = read_key () } else st)))
     in
-    let result = loop ~next ~allow_skip Drawing.empty false None in
+    let allow_submit = Option.is_none on_second in
+    let result = loop ~next ~allow_skip ~allow_submit Drawing.empty false None in
     (result, !time_left)
   with Graphic_failure _ -> (Quit, 0.)
+
+let get_timed_drawing = run_timed_drawing ~on_second:None
+
+let get_live_drawing ~on_second =
+  run_timed_drawing ~on_second:(Some on_second)
 
 let show_result ~target ~guesses ~correct =
   let verdict = if correct then "Correct!" else "Not quite." in

@@ -186,18 +186,18 @@ dune exec bin/play.exe
 
 A window titled "QuickSketch" opens. Walk through one round:
 
-1. The top line reads something like `Round 1/5 | Draw: cat | Score: 0`
-   (the category is picked at random from `cat`, `tree`, `house`, `bicycle`,
-   `airplane` — yours may differ). Press **Enter** to start the round.
+1. Press **Enter** at the title screen to see the round's category. Press
+   **Enter** again to start the drawing timer.
 2. Hold the **left mouse button** and drag in the lower canvas area to draw
    a quick, recognizable sketch of the prompted category (a few simple
    strokes are enough — e.g. for "cat", two triangle ears on a round head).
    Press **c** to clear and retry, or **u** to undo the last stroke, if you
    want.
-3. Press **Enter** to submit before the on-screen timer (and draining time
-   bar) runs out, or let it expire — either way the sketch is scored.
-4. The game shows the classifier's ranked guesses, whether you were
-   correct, and your updated score. Press **Enter** to continue to the next
+3. The game shows one guess each second once you've drawn something. A
+   correct guess ends the round immediately. The game makes a final guess
+   when time runs out.
+4. The game shows the final guess, whether it was correct, and your updated
+   score. Press **Enter** to continue to the next
    round, or **q** to quit at any point.
 5. After all rounds, a final screen shows your total score and recognition
    accuracy.

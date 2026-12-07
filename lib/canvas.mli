@@ -20,7 +20,7 @@
     - hold the left mouse button and move: draw a stroke
     - [c]: clear the drawing
     - [u]: undo the last completed stroke
-    - [Enter]: submit (ignored while the drawing is empty)
+    - [Enter]: submit when manual submission is enabled and the drawing is nonempty
     - [Esc] or [q]: quit *)
 
 val scale : int
@@ -96,6 +96,16 @@ val get_timed_drawing :
     returns the drawing so far, including any stroke in progress. The second
     result is the time remaining when input ended. Closing the window returns
     [Quit]. The limit must be finite and positive. *)
+
+val get_live_drawing :
+  on_second:(Drawing.t -> bool) ->
+  prompt:(float -> string) ->
+  allow_skip:bool ->
+  time_limit:float ->
+  drawing_result * float
+(** Like {!get_timed_drawing}, with manual submission disabled. Calls
+    [on_second] on the current drawing once per elapsed second before the
+    deadline. If it returns [true], the drawing is returned as [Submitted]. *)
 
 val show_result : target:string -> guesses:string list -> correct:bool -> unit
 (** [show_result ~target ~guesses ~correct] shows the round's outcome in
