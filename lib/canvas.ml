@@ -150,18 +150,18 @@ let show_screen ~title ?(emphasis = Neutral) subtitle =
   synchronize ()
 
 type drawing_result =
-  | Submitted of Drawing.t
+  | Completed of Drawing.t
   | Timed_out of Drawing.t
   | Skipped
   | Quit
 
-type drawing_event = Input of status | Deadline | Accepted
+type drawing_event = Input of status | Deadline | Finish
 
-let rec loop ~next ~allow_skip ~allow_submit d down cursor =
-  let continue = loop ~next ~allow_skip ~allow_submit in
+let rec loop ~next ~allow_skip d down cursor =
+  let continue = loop ~next ~allow_skip in
   match next d with
   | Deadline -> Timed_out (Drawing.end_stroke d)
-  | Accepted -> Submitted (Drawing.end_stroke d)
+  | Finish -> Completed (Drawing.end_stroke d)
   | Input st when st.keypressed -> (
       match st.key with
       | 'c' | 'C' ->
@@ -171,9 +171,6 @@ let rec loop ~next ~allow_skip ~allow_submit d down cursor =
           let d' = Drawing.undo_last_stroke d in
           render ?cursor d';
           continue d' st.button cursor
-      | ('\r' | '\n') when allow_submit ->
-          if Drawing.is_empty d then continue d down cursor
-          else Submitted (Drawing.end_stroke d)
       | ('s' | 'S') when allow_skip -> Skipped
       | '\027' | 'q' | 'Q' -> Quit
       | _ -> continue d down cursor)
@@ -197,22 +194,26 @@ let rec loop ~next ~allow_skip ~allow_submit d down cursor =
 let get_drawing ~prompt =
   show_text prompt;
   render Drawing.empty;
-  let next _ =
-    Input
-      (wait_next_event [ Button_down; Button_up; Mouse_motion; Key_pressed ])
+  let next drawing =
+    let status =
+      wait_next_event [ Button_down; Button_up; Mouse_motion; Key_pressed ]
+    in
+    if
+      status.keypressed && (status.key = '\r' || status.key = '\n')
+      && not (Drawing.is_empty drawing)
+    then Finish
+    else Input status
   in
   try
-    match
-      loop ~next ~allow_skip:false ~allow_submit:true Drawing.empty false None
-    with
-    | Submitted drawing -> Some drawing
+    match loop ~next ~allow_skip:false Drawing.empty false None with
+    | Completed drawing -> Some drawing
     | Timed_out _ | Skipped | Quit -> None
   with Graphic_failure _ -> None
 
-let run_timed_drawing ~on_second ~prompt ~allow_skip ~time_limit =
+let get_live_drawing ~on_second ~prompt ~allow_skip ~time_limit =
   if not (Float.is_finite time_limit && time_limit > 0.) then
     invalid_arg
-      "Canvas.get_timed_drawing: time_limit must be finite and positive";
+      "Canvas.get_live_drawing: time_limit must be finite and positive";
   try
     let shown = ref (ceil time_limit) in
     show_timed_text (prompt !shown) ~fraction:1.0;
@@ -231,14 +232,9 @@ let run_timed_drawing ~on_second ~prompt ~allow_skip ~time_limit =
       else (
         let seconds = ceil !time_left in
         let elapsed = floor (time_limit -. !time_left) in
-        let guess_due = Option.is_some on_second && elapsed > !last_second in
+        let guess_due = elapsed > !last_second in
         if guess_due then last_second := elapsed;
-        let accepted =
-          match on_second with
-          | Some check when guess_due -> check drawing
-          | _ -> false
-        in
-        if accepted then Accepted
+        if guess_due && on_second drawing then Finish
         else (
           if guess_due || seconds <> !shown then (
             shown := seconds;
@@ -246,15 +242,9 @@ let run_timed_drawing ~on_second ~prompt ~allow_skip ~time_limit =
           let st = wait_next_event [ Poll ] in
           Input (if st.keypressed then { st with key = read_key () } else st)))
     in
-    let allow_submit = Option.is_none on_second in
-    let result = loop ~next ~allow_skip ~allow_submit Drawing.empty false None in
+    let result = loop ~next ~allow_skip Drawing.empty false None in
     (result, !time_left)
   with Graphic_failure _ -> (Quit, 0.)
-
-let get_timed_drawing = run_timed_drawing ~on_second:None
-
-let get_live_drawing ~on_second =
-  run_timed_drawing ~on_second:(Some on_second)
 
 let show_result ~target ~guesses ~correct =
   let verdict = if correct then "Correct!" else "Not quite." in

@@ -52,7 +52,7 @@ let rec play training ?(guesses = []) (state : Game.state) =
       | Canvas.Skipped -> play training (Game.update state Skip)
       | Canvas.Timed_out drawing ->
           play training ~guesses:(top_guess ~training drawing) state
-      | Canvas.Submitted _ ->
+      | Canvas.Completed _ ->
           play training (Game.update state (Guesses !latest_guess)))
   | Judging _ -> play training (Game.update state (Guesses guesses))
   | Result { word; guesses; outcome; points; time_left } ->
