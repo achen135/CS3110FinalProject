@@ -3,8 +3,8 @@
 
     This module is a thin layer over the [graphics] library. It translates
     mouse and keyboard events into calls on {!Drawing} and redraws the
-    screen; it holds no game logic, so the rules for strokes, clearing and
-    submitting can be tested through {!Drawing} without opening a window.
+    screen. Stroke handling and clearing can be tested through {!Drawing}
+    without opening a window.
 
     Window layout: the drawing area occupies
     ([scale] * [Drawing.width]) x ([scale] * [Drawing.height]) pixels at the
@@ -13,14 +13,13 @@
     window can be enlarged without changing drawing coordinates. A text strip
     of {!text_height} pixels sits above it, showing a draining time bar when
     a round is timed. Mouse positions in the text strip are clamped into the
-    drawing area. While {!get_drawing} or {!get_timed_drawing} is running, the
+    drawing area. While {!get_drawing} or {!get_live_drawing} is running, the
     hovering mouse position is marked with a small ring.
 
     Controls while drawing:
     - hold the left mouse button and move: draw a stroke
     - [c]: clear the drawing
     - [u]: undo the last completed stroke
-    - [Enter]: submit (ignored while the drawing is empty)
     - [Esc] or [q]: quit *)
 
 val scale : int
@@ -71,25 +70,26 @@ val show_screen :
     afterward. *)
 
 val get_drawing : prompt:string -> Drawing.t option
-(** [get_drawing ~prompt] shows [prompt] in the text strip (e.g.
-    ["Draw: cat   [Enter] submit  [c] clear"]), starts from an empty drawing,
-    and runs the input loop until the player submits or quits.
-    Returns [Some d] with the submitted, non-empty drawing [d], or [None] if
-    the player quit (including closing the window). Any stroke in progress
-    at submission is finished first. *)
+(** [get_drawing ~prompt] shows [prompt] and opens an empty canvas for the
+    standalone drawing demo. Enter returns [Some d] for a nonempty drawing,
+    including any stroke in progress. Quitting or closing the window returns
+    [None]. *)
 
 type drawing_result =
-  | Submitted of Drawing.t
+  | Completed of Drawing.t
   | Timed_out of Drawing.t
   | Skipped
   | Quit
 
-val get_timed_drawing :
+val get_live_drawing :
+  on_second:(Drawing.t -> bool) ->
   prompt:(float -> string) ->
   allow_skip:bool ->
   time_limit:float ->
   drawing_result * float
-(** Draw with the usual controls and a deadline in seconds. The prompt receives
+(** Draw with a deadline in seconds. Calls [on_second] on the current drawing
+    once per elapsed second before the deadline. When it returns [true], the
+    result is [Completed]. The prompt receives
     the displayed seconds remaining, rounded up. The text strip also shows a
     time bar draining from full to empty over [time_limit], turning amber and
     then red as time runs low. [S] skips if [allow_skip] is true. Expiry
