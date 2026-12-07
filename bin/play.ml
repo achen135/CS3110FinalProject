@@ -1,7 +1,7 @@
 open Quicksketch
 
 let rec wait_for_enter () =
-  match Graphics.read_key () with
+  match Canvas.read_screen_key () with
   | '\r' | '\n' -> true
   | '\027' | 'q' | 'Q' -> false
   | _ -> wait_for_enter ()
