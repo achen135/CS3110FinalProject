@@ -6,7 +6,7 @@ let () =
   Canvas.open_window ();
   match
     Canvas.get_drawing
-      ~prompt:"Draw anything\n[Enter] submit  [c] clear  [q] quit"
+      ~prompt:"Draw anything\n[Enter] submit  [c] clear  [u] undo  [q] quit"
   with
   | None ->
       Canvas.close_window ();

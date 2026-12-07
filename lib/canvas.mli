@@ -11,12 +11,15 @@
     bottom-left. Each {!Drawing.point} is shown as a [scale] x [scale] block,
     and mouse positions are divided by [scale] before being recorded, so the
     window can be enlarged without changing drawing coordinates. A text strip
-    of {!text_height} pixels sits above it. Mouse positions in the text strip
-    are clamped into the drawing area.
+    of {!text_height} pixels sits above it, showing a draining time bar when
+    a round is timed. Mouse positions in the text strip are clamped into the
+    drawing area. While {!get_drawing} or {!get_timed_drawing} is running, the
+    hovering mouse position is marked with a small ring.
 
     Controls while drawing:
     - hold the left mouse button and move: draw a stroke
     - [c]: clear the drawing
+    - [u]: undo the last completed stroke
     - [Enter]: submit (ignored while the drawing is empty)
     - [Esc] or [q]: quit *)
 
@@ -38,13 +41,34 @@ val close_window : unit -> unit
 (** [close_window ()] closes the game window. Does nothing if it is not
     open. *)
 
-val render : Drawing.t -> unit
-(** [render d] clears the drawing area and draws every stroke of [d],
-    connecting consecutive points of each stroke with line segments. A
-    single-point stroke is drawn as a dot. Does not touch the text strip. *)
+val render : ?cursor:Drawing.point -> Drawing.t -> unit
+(** [render ?cursor d] clears the drawing area and draws every stroke of [d],
+    connecting consecutive points of each stroke with line segments and
+    rounding each joint. A single-point stroke is drawn as a dot. If [cursor]
+    is given, a small ring marks that position. Repaints the text strip (and
+    time bar, if any) with its current contents, but does not change them. *)
 
 val show_text : string -> unit
-(** [show_text s] replaces the contents of the text strip with [s]. *)
+(** [show_text s] replaces the contents of the text strip with [s], and
+    clears any time bar left over from a timed round. *)
+
+type emphasis = Neutral | Good | Bad
+(** Visual tone for a {!show_screen} title: [Good] (green) for a success such
+    as a correct guess, [Bad] (red) for a miss, [Neutral] (the normal text
+    color) for everything else, such as a title screen or round prompt. *)
+
+val show_screen :
+  title:string -> ?emphasis:emphasis -> (string * bool) list -> unit
+(** [show_screen ~title ?emphasis lines] clears the whole window and shows a
+    bordered card centered on it: [title] as a headline, colored by
+    [emphasis] (default [Neutral]), with [lines] as secondary text below it,
+    one per list element. Each line is a [(text, bold)] pair; [bold] lines
+    (for example, the score and points after a round) stand out from the
+    rest. The title itself is always bold. Meant for screens between rounds
+    — a title screen, a round's word prompt, its result, or the final
+    summary — where {!render}'s drawing-area/text-strip split isn't needed.
+    Does not wait for input; call {!Graphics.read_key} or similar
+    afterward. *)
 
 val get_drawing : prompt:string -> Drawing.t option
 (** [get_drawing ~prompt] shows [prompt] in the text strip (e.g.
@@ -66,10 +90,12 @@ val get_timed_drawing :
   time_limit:float ->
   drawing_result * float
 (** Draw with the usual controls and a deadline in seconds. The prompt receives
-    the displayed seconds remaining, rounded up. [S] skips if [allow_skip] is
-    true. Expiry returns the drawing so far, including any stroke in progress.
-    The second result is the time remaining when input ended. Closing the
-    window returns [Quit]. The limit must be finite and positive. *)
+    the displayed seconds remaining, rounded up. The text strip also shows a
+    time bar draining from full to empty over [time_limit], turning amber and
+    then red as time runs low. [S] skips if [allow_skip] is true. Expiry
+    returns the drawing so far, including any stroke in progress. The second
+    result is the time remaining when input ended. Closing the window returns
+    [Quit]. The limit must be finite and positive. *)
 
 val show_result : target:string -> guesses:string list -> correct:bool -> unit
 (** [show_result ~target ~guesses ~correct] shows the round's outcome in
